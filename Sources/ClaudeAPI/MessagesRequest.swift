@@ -7,7 +7,20 @@ import Foundation
 package struct MessagesRequest: Sendable, Codable {
   package var model: String
   package var maxTokens: Int
-  package var system: String?
+  package var system: String? {
+    get { systemPrompt?.text }
+    set { systemPrompt = newValue.map { .init(text: $0, cacheControl: systemPrompt?.cacheControl) } }
+  }
+  /// A cache breakpoint at the end of the system prompt. `tools` render
+  /// before `system`, so it caches both: requests that share them read them
+  /// back whatever their messages say, where the request-level breakpoint
+  /// serves only a request that repeats the whole conversation. Nothing
+  /// without a system prompt.
+  package var systemCacheControl: CacheControl? {
+    get { systemPrompt?.cacheControl }
+    set { systemPrompt?.cacheControl = newValue }
+  }
+  private var systemPrompt: SystemPrompt?
   package var messages: [Message]
   package var tools: [ToolDefinition]?
   package var toolChoice: ToolChoice?
@@ -26,6 +39,7 @@ package struct MessagesRequest: Sendable, Codable {
     model: String,
     maxTokens: Int = 16_000,
     system: String? = nil,
+    systemCacheControl: CacheControl? = nil,
     messages: [Message],
     tools: [ToolDefinition]? = nil,
     toolChoice: ToolChoice? = nil,
@@ -40,7 +54,7 @@ package struct MessagesRequest: Sendable, Codable {
   ) {
     self.model = model
     self.maxTokens = maxTokens
-    self.system = system
+    self.systemPrompt = system.map { .init(text: $0, cacheControl: systemCacheControl) }
     self.messages = messages
     self.tools = tools
     self.toolChoice = toolChoice
@@ -55,13 +69,60 @@ package struct MessagesRequest: Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case model, system, messages, tools, thinking, stream, temperature, fallbacks
+    case model, messages, tools, thinking, stream, temperature, fallbacks
+    case systemPrompt = "system"
     case maxTokens = "max_tokens"
     case toolChoice = "tool_choice"
     case topP = "top_p"
     case topK = "top_k"
     case cacheControl = "cache_control"
     case outputConfig = "output_config"
+  }
+}
+
+/// The `system` field: a string, or with a cache breakpoint, one text block
+/// that carries it.
+private struct SystemPrompt: Sendable, Codable {
+  var text: String
+  var cacheControl: CacheControl?
+
+  init(text: String, cacheControl: CacheControl?) {
+    self.text = text
+    self.cacheControl = cacheControl
+  }
+
+  private enum BlockKeys: String, CodingKey {
+    case type, text
+    case cacheControl = "cache_control"
+  }
+
+  init(from decoder: Decoder) throws {
+    if let text = try? decoder.singleValueContainer().decode(String.self) {
+      self.init(text: text, cacheControl: nil)
+      return
+    }
+    var blocks = try decoder.unkeyedContainer()
+    var texts: [String] = []
+    var cacheControl: CacheControl?
+    while !blocks.isAtEnd {
+      let block = try blocks.nestedContainer(keyedBy: BlockKeys.self)
+      texts.append(try block.decode(String.self, forKey: .text))
+      cacheControl = try block.decodeIfPresent(CacheControl.self, forKey: .cacheControl)
+    }
+    self.init(text: texts.joined(), cacheControl: cacheControl)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    guard let cacheControl else {
+      var c = encoder.singleValueContainer()
+      try c.encode(text)
+      return
+    }
+    var blocks = encoder.unkeyedContainer()
+    var block = blocks.nestedContainer(keyedBy: BlockKeys.self)
+    try block.encode("text", forKey: .type)
+    try block.encode(text, forKey: .text)
+    try block.encode(cacheControl, forKey: .cacheControl)
   }
 }
 

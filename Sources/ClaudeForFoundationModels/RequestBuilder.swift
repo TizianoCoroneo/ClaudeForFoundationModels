@@ -128,6 +128,11 @@ enum RequestBuilder {
       model: model.id,
       maxTokens: request.generationOptions.maximumResponseTokens ?? 16_000,
       system: system,
+      // Instructions and tools are the same from one session to the next, so
+      // they get a breakpoint of their own: a new session reads them from the
+      // cache instead of writing them again. The request-level breakpoint
+      // keeps the conversation so far.
+      systemCacheControl: .init(),
       messages: messages,
       tools: allTools.isEmpty ? nil : allTools,
       toolChoice: toolChoice,

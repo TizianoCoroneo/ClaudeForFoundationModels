@@ -34,6 +34,49 @@ import Testing
     #expect((json["tools"] as? [[String: Any]])?.first?["input_schema"] != nil)
   }
 
+  // A breakpoint on the system prompt needs the block form: a plain string
+  // has nowhere to carry `cache_control`. Without one, `system` stays a string.
+  @Test func `a system cache breakpoint sends the system prompt as one marked text block`() throws {
+    let plain = MessagesRequest(model: "m", system: "Be terse.", messages: [.user("hi")])
+    let plainJSON = try #require(
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as? [String: Any]
+    )
+    #expect(plainJSON["system"] as? String == "Be terse.")
+
+    let marked = MessagesRequest(
+      model: "m",
+      system: "Be terse.",
+      systemCacheControl: .init(ttl: .oneHour),
+      messages: [.user("hi")]
+    )
+    let data = try JSONEncoder().encode(marked)
+    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let blocks = try #require(json["system"] as? [[String: Any]])
+    #expect(blocks.count == 1)
+    #expect(blocks[0]["type"] as? String == "text")
+    #expect(blocks[0]["text"] as? String == "Be terse.")
+    let cacheControl = try #require(blocks[0]["cache_control"] as? [String: Any])
+    #expect(cacheControl["type"] as? String == "ephemeral")
+    #expect(cacheControl["ttl"] as? String == "1h")
+
+    let decoded = try JSONDecoder().decode(MessagesRequest.self, from: data)
+    #expect(decoded.system == "Be terse.")
+    #expect(decoded.systemCacheControl == .init(ttl: .oneHour))
+  }
+
+  // The breakpoint belongs to the system prompt: none without one, and it
+  // stays when the text changes.
+  @Test func `a system cache breakpoint follows the system prompt`() {
+    var req = MessagesRequest(model: "m", messages: [.user("hi")])
+    req.systemCacheControl = .init()
+    #expect(req.systemCacheControl == nil)
+
+    req = MessagesRequest(model: "m", system: "A", systemCacheControl: .init(), messages: [.user("hi")])
+    req.system = "B"
+    #expect(req.system == "B")
+    #expect(req.systemCacheControl == .init())
+  }
+
   // A fallback entry's field replaces the request's whole field for that
   // model, and the API reads `null` as "keep the request's value". So an entry
   // writes only the fields it overrides, and each one is complete.
