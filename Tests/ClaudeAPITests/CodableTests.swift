@@ -71,7 +71,12 @@ import Testing
     req.systemCacheControl = .init()
     #expect(req.systemCacheControl == nil)
 
-    req = MessagesRequest(model: "m", system: "A", systemCacheControl: .init(), messages: [.user("hi")])
+    req = MessagesRequest(
+      model: "m",
+      system: "A",
+      systemCacheControl: .init(),
+      messages: [.user("hi")]
+    )
     req.system = "B"
     #expect(req.system == "B")
     #expect(req.systemCacheControl == .init())

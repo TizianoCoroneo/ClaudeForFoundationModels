@@ -40,7 +40,10 @@ import Testing
     #expect(built.request.systemCacheControl == built.request.cacheControl)
 
     let untold = try RequestBuilder.build(
-      from: .make(transcript: Transcript(entries: [.prompt(.init(segments: [.text(.init(content: "Hello"))]))])),
+      from: .make(
+        transcript: Transcript(entries: [.prompt(.init(segments: [.text(.init(content: "Hello"))]))]
+        )
+      ),
       model: .sonnet4_6
     )
     #expect(untold.request.system == nil)

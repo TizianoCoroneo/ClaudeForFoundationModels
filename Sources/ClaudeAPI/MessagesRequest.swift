@@ -9,7 +9,9 @@ package struct MessagesRequest: Sendable, Codable {
   package var maxTokens: Int
   package var system: String? {
     get { systemPrompt?.text }
-    set { systemPrompt = newValue.map { .init(text: $0, cacheControl: systemPrompt?.cacheControl) } }
+    set {
+      systemPrompt = newValue.map { .init(text: $0, cacheControl: systemPrompt?.cacheControl) }
+    }
   }
   /// A cache breakpoint at the end of the system prompt. `tools` render
   /// before `system`, so it caches both: requests that share them read them
