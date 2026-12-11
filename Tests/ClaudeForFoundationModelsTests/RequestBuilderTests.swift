@@ -25,6 +25,31 @@ import Testing
     #expect(built.request.messages[0].content == [.text("Hello")])
   }
 
+  // Instructions and tools repeat across sessions while the conversation
+  // doesn't: a breakpoint at the end of the system prompt lets a new session
+  // read them back. It matches the request-level breakpoint's TTL, since a
+  // longer-lived entry may not follow a shorter-lived one.
+  @available(iOS 27.0, macOS 27.0, visionOS 27.0, watchOS 27.0, *)
+  @Test func `the system prompt carries a cache breakpoint of its own`() throws {
+    let transcript = Transcript(entries: [
+      .instructions(.init(segments: [.text(.init(content: "Be concise."))], toolDefinitions: [])),
+      .prompt(.init(segments: [.text(.init(content: "Hello"))])),
+    ])
+    let built = try RequestBuilder.build(from: .make(transcript: transcript), model: .sonnet4_6)
+    #expect(built.request.systemCacheControl == .init())
+    #expect(built.request.systemCacheControl == built.request.cacheControl)
+
+    let untold = try RequestBuilder.build(
+      from: .make(
+        transcript: Transcript(entries: [.prompt(.init(segments: [.text(.init(content: "Hello"))]))]
+        )
+      ),
+      model: .sonnet4_6
+    )
+    #expect(untold.request.system == nil)
+    #expect(untold.request.systemCacheControl == nil)
+  }
+
   @available(iOS 27.0, macOS 27.0, visionOS 27.0, watchOS 27.0, *)
   @Test func `multi-turn entries map to alternating messages`() throws {
     let transcript = Transcript(entries: [
