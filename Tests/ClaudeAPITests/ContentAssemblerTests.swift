@@ -37,6 +37,36 @@ import Testing
     )
   }
 
+  // The summary arrives in one delta, and the block goes back with it in
+  // place of the start block's empty field.
+  @Test func `a compaction delta fills in the compaction block`() throws {
+    let blocks = try assemble([
+      #"{"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}"#,
+      #"{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"The user asked","encrypted_content":"opaque"}}"#,
+      #"{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":" about lamps."}}"#,
+      #"{"type":"content_block_stop","index":0}"#,
+    ])
+    #expect(
+      blocks == [
+        [
+          "type": "compaction", "content": "The user asked about lamps.",
+          "encrypted_content": "opaque",
+        ]
+      ]
+    )
+  }
+
+  // A summary the API failed to write stays `null`: the API ignores such a
+  // block, and it goes back as sent.
+  @Test func `a compaction block without a summary keeps its null content`() throws {
+    let blocks = try assemble([
+      #"{"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}"#,
+      #"{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":null}}"#,
+      #"{"type":"content_block_stop","index":0}"#,
+    ])
+    #expect(blocks == [["type": "compaction", "content": nil]])
+  }
+
   @Test func `streamed tool input replaces the start block's placeholder`() throws {
     let blocks = try assemble([
       #"{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srv_1","name":"web_search","input":{}}}"#,

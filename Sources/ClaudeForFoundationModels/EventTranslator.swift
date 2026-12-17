@@ -161,13 +161,16 @@ struct EventTranslator: Sendable {
       case .messageDelta(let reason, let usage):
         stopReason = reason ?? stopReason
         // Server-tool turns grow the prompt mid-response; message_delta
-        // carries updated input-side totals when that happens.
-        if usage.inputTokens != nil || usage.cacheReadInputTokens != nil {
+        // carries updated input-side totals when that happens. The steps of
+        // a response, when it lists them, are its whole cost.
+        if usage.iterations?.isEmpty == false {
+          currentUsage = TurnUsage(usage: usage)
+        } else if usage.inputTokens != nil || usage.cacheReadInputTokens != nil {
           let updated = TurnUsage(usage: usage)
           currentUsage.prompt = updated.prompt
           currentUsage.cached = updated.cached
         }
-        currentUsage.output = usage.outputTokens
+        if usage.iterations?.isEmpty != false { currentUsage.output = usage.outputTokens }
         let total = settledUsage + currentUsage
         await channel.send(
           .response(
@@ -326,7 +329,23 @@ extension EventTranslator.TurnUsage {
   /// `input_tokens` counts only the uncached prompt; cache reads and writes
   /// arrive in separate fields. The framework's total is the whole prompt,
   /// with cache reads as the cached subset.
+  ///
+  /// When the API lists the response's sampling steps, the total is theirs:
+  /// the top-level counts leave out the step that writes a compaction
+  /// summary, which reads the whole prompt and is billed like the rest.
   fileprivate init(usage: Usage) {
+    if let iterations = usage.iterations, !iterations.isEmpty {
+      self = iterations.reduce(Self()) { total, step in
+        let cached = step.cacheReadInputTokens ?? 0
+        return total
+          + Self(
+            prompt: (step.inputTokens ?? 0) + cached + (step.cacheCreationInputTokens ?? 0),
+            cached: cached,
+            output: step.outputTokens ?? 0
+          )
+      }
+      return
+    }
     let cached = usage.cacheReadInputTokens ?? 0
     self.init(
       prompt: (usage.inputTokens ?? 0) + cached + (usage.cacheCreationInputTokens ?? 0),

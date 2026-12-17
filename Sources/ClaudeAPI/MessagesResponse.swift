@@ -45,8 +45,45 @@ package struct Usage: Sendable, Codable, Hashable {
   package var outputTokens: Int
   package var cacheCreationInputTokens: Int?
   package var cacheReadInputTokens: Int?
+  /// Each sampling step of the response, when the API reports them (it does
+  /// whenever compaction is on). The top-level counts leave out a
+  /// `compaction` step; the steps together are what the response cost.
+  package var iterations: [Iteration]?
+
+  package init(
+    inputTokens: Int? = nil,
+    outputTokens: Int = 0,
+    cacheCreationInputTokens: Int? = nil,
+    cacheReadInputTokens: Int? = nil,
+    iterations: [Iteration]? = nil
+  ) {
+    self.inputTokens = inputTokens
+    self.outputTokens = outputTokens
+    self.cacheCreationInputTokens = cacheCreationInputTokens
+    self.cacheReadInputTokens = cacheReadInputTokens
+    self.iterations = iterations
+  }
+
+  /// One sampling step: `type` is `message` for the model's answer, or
+  /// `compaction` for writing a summary.
+  package struct Iteration: Sendable, Codable, Hashable {
+    package var type: String?
+    package var inputTokens: Int?
+    package var outputTokens: Int?
+    package var cacheCreationInputTokens: Int?
+    package var cacheReadInputTokens: Int?
+
+    private enum CodingKeys: String, CodingKey {
+      case type
+      case inputTokens = "input_tokens"
+      case outputTokens = "output_tokens"
+      case cacheCreationInputTokens = "cache_creation_input_tokens"
+      case cacheReadInputTokens = "cache_read_input_tokens"
+    }
+  }
 
   private enum CodingKeys: String, CodingKey {
+    case iterations
     case inputTokens = "input_tokens"
     case outputTokens = "output_tokens"
     case cacheCreationInputTokens = "cache_creation_input_tokens"

@@ -30,6 +30,7 @@ public struct ClaudeLanguageModel: Sendable {
   public let serverTools: Set<ClaudeServerTool>
   public let fixedEffort: ClaudeModel.Effort?
   public let fallbacks: ClaudeFallbacks
+  public let compaction: ClaudeCompaction?
   public let userProfileID: String?
   let authMode: AuthMode
 
@@ -60,6 +61,9 @@ public struct ClaudeLanguageModel: Sendable {
   ///     A fallback can narrow what the model offers. Images and guided
   ///     generation need every model in the chain to support them, and
   ///     sampling parameters are sent only when every model accepts them.
+  ///   - compaction: Server-side summarizing of the conversation once its
+  ///     prompt grows past a threshold. `nil` sends no compaction setting.
+  ///     See ``ClaudeCompaction``.
   ///   - serverTools: Tools that execute on Anthropic's infrastructure
   ///     (web search, code execution). Distinct from the framework's
   ///     `tools:` array, which the framework invokes client-side.
@@ -73,6 +77,7 @@ public struct ClaudeLanguageModel: Sendable {
     userProfileID: String? = nil,
     fixedEffort: ClaudeModel.Effort? = nil,
     fallbacks: ClaudeFallbacks = [],
+    compaction: ClaudeCompaction? = nil,
     serverTools: Set<ClaudeServerTool> = [],
     baseURL: URL = ClaudeLanguageModel.defaultBaseURL,
     timeout: TimeInterval = 60
@@ -90,6 +95,7 @@ public struct ClaudeLanguageModel: Sendable {
     self.authMode = auth
     self.fixedEffort = fixedEffort
     self.fallbacks = fallbacks
+    self.compaction = compaction
     self.userProfileID = userProfileID
     self.serverTools = serverTools
     self.baseURL = baseURL
@@ -144,6 +150,7 @@ extension ClaudeLanguageModel: LanguageModel {
       timeout: timeout,
       fixedEffort: fixedEffort,
       fallbacks: fallbacks,
+      compaction: compaction,
       userProfileID: userProfileID
     )
   }

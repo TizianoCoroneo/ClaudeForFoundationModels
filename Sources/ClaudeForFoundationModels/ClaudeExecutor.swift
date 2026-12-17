@@ -22,6 +22,7 @@ public struct ClaudeExecutor: LanguageModelExecutor {
     public let timeout: TimeInterval
     public let fixedEffort: ClaudeModel.Effort?
     public let fallbacks: ClaudeFallbacks
+    public let compaction: ClaudeCompaction?
     public let userProfileID: String?
 
     public init(
@@ -32,6 +33,7 @@ public struct ClaudeExecutor: LanguageModelExecutor {
       timeout: TimeInterval,
       fixedEffort: ClaudeModel.Effort? = nil,
       fallbacks: ClaudeFallbacks = [],
+      compaction: ClaudeCompaction? = nil,
       userProfileID: String? = nil
     ) {
       self.model = model
@@ -41,6 +43,7 @@ public struct ClaudeExecutor: LanguageModelExecutor {
       self.timeout = timeout
       self.fixedEffort = fixedEffort
       self.fallbacks = fallbacks
+      self.compaction = compaction
       self.userProfileID = userProfileID
     }
   }
@@ -131,7 +134,8 @@ public struct ClaudeExecutor: LanguageModelExecutor {
         model: configuration.model,
         fixedEffort: configuration.fixedEffort,
         serverTools: configuration.serverTools,
-        fallbacks: configuration.fallbacks
+        fallbacks: configuration.fallbacks,
+        compaction: configuration.compaction
       )
       var translator = EventTranslator()
       var request = built.request

@@ -49,6 +49,13 @@ package struct ContentAssembler: Sendable {
           if case .array(let existing)? = fields["citations"] { existing } else { [] }
         citations.append(citation)
         fields["citations"] = .array(citations)
+      case .compaction(let content, let encryptedContent):
+        // The summary arrives whole, but nothing says it must: pieces join.
+        if let content {
+          let existing = if case .string(let text)? = fields["content"] { text } else { "" }
+          fields["content"] = .string(existing + content)
+        }
+        if let encryptedContent { fields["encrypted_content"] = .string(encryptedContent) }
       case .unknown:
         break
       }
