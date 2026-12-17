@@ -133,6 +133,91 @@ import Testing
     #expect(plainJSON["fallbacks"] == nil)
   }
 
+  @Test func `the compaction edit writes only the fields it sets`() throws {
+    func encoded(_ edit: ContextManagement.Edit) throws -> String {
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.sortedKeys]
+      return String(decoding: try encoder.encode(ContextManagement(edits: [edit])), as: UTF8.self)
+    }
+    #expect(
+      try encoded(.compact(triggerInputTokens: nil, instructions: nil))
+        == #"{"edits":[{"type":"compact_20260112"}]}"#
+    )
+    #expect(
+      try encoded(.compact(triggerInputTokens: 100_000, instructions: "Keep ids."))
+        == #"{"edits":[{"instructions":"Keep ids.","trigger":{"type":"input_tokens","value":100000},"type":"compact_20260112"}]}"#
+    )
+    let edit = ContextManagement.Edit.compact(triggerInputTokens: 60_000, instructions: "x")
+    let roundTripped = try JSONDecoder()
+      .decode(
+        ContextManagement.self,
+        from: JSONEncoder().encode(ContextManagement(edits: [edit]))
+      )
+    #expect(roundTripped.edits == [edit])
+    #expect(ContextManagement.compactionBetaHeader == "compact-2026-01-12")
+  }
+
+  @Test func `a request sends context management only when it has some`() throws {
+    let compacting = MessagesRequest(
+      model: "claude-a",
+      messages: [.user("hi")],
+      contextManagement: .init(edits: [.compact(triggerInputTokens: nil, instructions: nil)])
+    )
+    let json = try #require(
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(compacting)) as? [String: Any]
+    )
+    #expect(json["context_management"] != nil)
+
+    let plain = MessagesRequest(model: "claude-a", messages: [.user("hi")])
+    let plainJSON = try #require(
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as? [String: Any]
+    )
+    #expect(plainJSON["context_management"] == nil)
+  }
+
+  @Test func `decodes a compaction delta, with or without a summary`() throws {
+    func delta(_ json: String) throws -> StreamEvent.Delta? {
+      let payload = #"{"type":"content_block_delta","index":0,"delta":\#(json)}"#
+      guard
+        case .contentBlockDelta(_, let delta) = try JSONDecoder()
+          .decode(
+            StreamEvent.self,
+            from: Data(payload.utf8)
+          )
+      else { return nil }
+      return delta
+    }
+    guard
+      case .compaction("Summary.", "opaque")? = try delta(
+        #"{"type":"compaction_delta","content":"Summary.","encrypted_content":"opaque"}"#
+      )
+    else {
+      Issue.record("expected a compaction delta with both fields")
+      return
+    }
+    guard case .compaction(nil, nil)? = try delta(#"{"type":"compaction_delta","content":null}"#)
+    else {
+      Issue.record("expected a compaction delta without a summary")
+      return
+    }
+  }
+
+  @Test func `decodes the sampling steps of a response's usage`() throws {
+    let payload = #"""
+      {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":20,"output_tokens":5,
+      "iterations":[{"type":"compaction","input_tokens":1000,"cache_read_input_tokens":500,"output_tokens":200},
+      {"type":"message","input_tokens":20,"output_tokens":5}]}}
+      """#
+    let event = try JSONDecoder().decode(StreamEvent.self, from: Data(payload.utf8))
+    guard case .messageDelta(_, let usage) = event else {
+      Issue.record("wrong case")
+      return
+    }
+    #expect(usage.iterations?.map(\.type) == ["compaction", "message"])
+    #expect(usage.iterations?.first?.cacheReadInputTokens == 500)
+    #expect(usage.iterations?.last?.outputTokens == 5)
+  }
+
   @Test func `decodes a text delta event`() throws {
     let payload =
       #"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#

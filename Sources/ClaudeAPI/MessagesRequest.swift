@@ -35,6 +35,9 @@ package struct MessagesRequest: Sendable, Codable {
   /// Substitute models for a policy refusal. Sending any needs the
   /// ``Fallbacks/betaHeader`` opt-in.
   package var fallbacks: Fallbacks?
+  /// Edits the API makes to the conversation, such as compaction. Sending
+  /// any needs the ``ContextManagement/compactionBetaHeader`` opt-in.
+  package var contextManagement: ContextManagement?
   package var stream: Bool
 
   package init(
@@ -52,6 +55,7 @@ package struct MessagesRequest: Sendable, Codable {
     cacheControl: CacheControl? = nil,
     outputConfig: OutputConfig? = nil,
     fallbacks: Fallbacks? = nil,
+    contextManagement: ContextManagement? = nil,
     stream: Bool = false
   ) {
     self.model = model
@@ -67,6 +71,7 @@ package struct MessagesRequest: Sendable, Codable {
     self.cacheControl = cacheControl
     self.outputConfig = outputConfig
     self.fallbacks = fallbacks
+    self.contextManagement = contextManagement
     self.stream = stream
   }
 
@@ -79,6 +84,7 @@ package struct MessagesRequest: Sendable, Codable {
     case topK = "top_k"
     case cacheControl = "cache_control"
     case outputConfig = "output_config"
+    case contextManagement = "context_management"
   }
 }
 

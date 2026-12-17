@@ -244,6 +244,9 @@ enum TurnBlock {
   case toolUse(id: String, name: String)
   /// A model handover, as the API sends one for a refusal.
   case fallback(from: String, to: String, category: String?)
+  /// A summary of the conversation so far, or `nil` for one the API failed to
+  /// write. Streams as the API does: the whole summary in one delta.
+  case compaction(String?)
 
   var wire: JSONValue {
     switch self {
@@ -277,6 +280,8 @@ enum TurnBlock {
         "type": "fallback", "from": ["model": .string(from)], "to": ["model": .string(to)],
         "trigger": ["type": "refusal", "category": category.map(JSONValue.string) ?? nil],
       ]
+    case .compaction(let summary):
+      ["type": "compaction", "content": summary.map(JSONValue.string) ?? nil]
     }
   }
 
@@ -326,6 +331,12 @@ enum TurnBlock {
       ]
     case .searchResult, .toolUse, .fallback:
       return [start(wire), stop]
+    case .compaction(let summary):
+      return [
+        start(["type": "compaction", "content": nil]),
+        delta(["type": "compaction_delta", "content": summary.map(JSONValue.string) ?? nil]),
+        stop,
+      ]
     }
   }
 }
@@ -429,6 +440,7 @@ struct StubbedClaudeModel: LanguageModel {
   let capabilitySet: [LanguageModelCapabilities.Capability]
   let model: ClaudeModel
   let fallbacks: ClaudeFallbacks
+  let compaction: ClaudeCompaction?
   let userProfileID: String?
 
   init(
@@ -438,6 +450,7 @@ struct StubbedClaudeModel: LanguageModel {
     capabilities: [LanguageModelCapabilities.Capability] = [.toolCalling, .reasoning],
     model: ClaudeModel = .sonnet5,
     fallbacks: ClaudeFallbacks = [],
+    compaction: ClaudeCompaction? = nil,
     userProfileID: String? = nil
   ) {
     self.transport = transport
@@ -446,6 +459,7 @@ struct StubbedClaudeModel: LanguageModel {
     self.capabilitySet = capabilities
     self.model = model
     self.fallbacks = fallbacks
+    self.compaction = compaction
     self.userProfileID = userProfileID
   }
 
@@ -464,6 +478,7 @@ struct StubbedClaudeModel: LanguageModel {
       attestSession: attestSession,
       model: model,
       fallbacks: fallbacks,
+      compaction: compaction,
       userProfileID: userProfileID
     )
   }
@@ -479,11 +494,13 @@ struct StubbedExecutor: LanguageModelExecutor {
     let attestSession: AppAttestSession?
     var model: ClaudeModel = .sonnet5
     var fallbacks: ClaudeFallbacks = []
+    var compaction: ClaudeCompaction? = nil
     var userProfileID: String? = nil
 
     static func == (a: Self, b: Self) -> Bool {
       a.transport === b.transport && a.auth == b.auth && a.attestSession === b.attestSession
-        && a.model == b.model && a.fallbacks == b.fallbacks && a.userProfileID == b.userProfileID
+        && a.model == b.model && a.fallbacks == b.fallbacks && a.compaction == b.compaction
+        && a.userProfileID == b.userProfileID
     }
 
     func hash(into hasher: inout Hasher) {
@@ -504,6 +521,7 @@ struct StubbedExecutor: LanguageModelExecutor {
         authMode: configuration.auth,
         timeout: 5,
         fallbacks: configuration.fallbacks,
+        compaction: configuration.compaction,
         userProfileID: configuration.userProfileID
       ),
       transport: configuration.transport,

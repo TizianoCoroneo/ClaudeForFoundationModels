@@ -70,6 +70,18 @@ import DeviceCheck
     )
   }
 
+  @available(iOS 27.0, macOS 27.0, visionOS 27.0, watchOS 27.0, *)
+  @Test func `compaction flows into the executor configuration`() {
+    let compaction = ClaudeCompaction(triggerInputTokens: 50_000, instructions: "Keep ids.")
+    let model = ClaudeLanguageModel(name: .opus5_5, auth: .apiKey("k"), compaction: compaction)
+    #expect(model.compaction == compaction)
+    #expect(model.executorConfiguration.compaction == compaction)
+    #expect(
+      ClaudeLanguageModel(name: .opus5_5, auth: .apiKey("k")).executorConfiguration.compaction
+        == nil
+    )
+  }
+
   // Each fallback gets the closest effort level it accepts, so the fixed
   // effort is checked against the requested model alone.
   @available(iOS 27.0, macOS 27.0, visionOS 27.0, watchOS 27.0, *)

@@ -23,7 +23,8 @@ enum RequestBuilder {
     model: ClaudeModel,
     fixedEffort: ClaudeModel.Effort? = nil,
     serverTools: Set<ClaudeServerTool> = [],
-    fallbacks: ClaudeFallbacks = []
+    fallbacks: ClaudeFallbacks = [],
+    compaction: ClaudeCompaction? = nil
   ) throws -> Built {
     var system: String?
 
@@ -180,7 +181,7 @@ enum RequestBuilder {
 
     // A replayed `fallback` block parses only under a fallbacks opt-in, so a
     // request that carries one opts in even when it names no fallbacks.
-    let betas: [String] =
+    var betas: [String] =
       if let wire = req.fallbacks {
         [wire.requiredBeta]
       } else if req.messages.contains(where: carriesHandover) {
@@ -188,6 +189,18 @@ enum RequestBuilder {
       } else {
         []
       }
+    // The API rejects a replayed summary without the compaction edit, so a
+    // request that carries one sends the edit even when compaction is off,
+    // with the API's defaults.
+    if compaction != nil || req.messages.contains(where: carriesCompaction) {
+      req.contextManagement = ContextManagement(edits: [
+        .compact(
+          triggerInputTokens: compaction?.triggerInputTokens,
+          instructions: compaction?.instructions
+        )
+      ])
+      betas.append(ContextManagement.compactionBetaHeader)
+    }
     return Built(request: req, isStructured: isStructured, betas: betas)
   }
 
@@ -242,6 +255,16 @@ enum RequestBuilder {
       .filter { accepted.contains(levels[$0]) }
       .min { (abs($0 - target), $0) < (abs($1 - target), $1) }
       .map { levels[$0] }
+  }
+
+  /// Whether `message` replays a summary of the conversation before it.
+  private static func carriesCompaction(_ message: Message) -> Bool {
+    message.content.contains { block in
+      guard case .raw(let json) = block, case .string("compaction")? = json["type"] else {
+        return false
+      }
+      return true
+    }
   }
 
   /// Whether `message` replays a model handover.

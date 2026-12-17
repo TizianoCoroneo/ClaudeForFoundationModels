@@ -29,12 +29,17 @@ package enum StreamEvent: Sendable, Decodable {
     /// carried as sent — citation shapes vary by source and are only ever
     /// echoed back.
     case citation(JSONValue)
+    /// A `compaction` block's summary, which arrives whole in one delta, and
+    /// its opaque counterpart. Either can be `nil`: a summary the API failed
+    /// to write is `null`.
+    case compaction(content: String?, encryptedContent: String?)
     /// Forward-compat: unrecognized delta types are surfaced, not thrown.
     case unknown(type: String)
 
     private enum CodingKeys: String, CodingKey {
-      case type, text, thinking, signature, citation
+      case type, text, thinking, signature, citation, content
       case partialJSON = "partial_json"
+      case encryptedContent = "encrypted_content"
     }
 
     package init(from decoder: Decoder) throws {
@@ -51,6 +56,11 @@ package enum StreamEvent: Sendable, Decodable {
         self = .signature(try c.decode(String.self, forKey: .signature))
       case "citations_delta":
         self = .citation(try c.decode(JSONValue.self, forKey: .citation))
+      case "compaction_delta":
+        self = .compaction(
+          content: try c.decodeIfPresent(String.self, forKey: .content),
+          encryptedContent: try c.decodeIfPresent(String.self, forKey: .encryptedContent)
+        )
       default:
         self = .unknown(type: type)
       }

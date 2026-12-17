@@ -17,6 +17,7 @@ Use Claude as a server-side language model through Apple's [Foundation Models](h
 - [Streaming](#streaming)
 - [Structured output](#structured-output)
 - [Server-side tools](#server-side-tools)
+- [Compaction](#compaction)
 - [Error handling](#error-handling)
 - [What this package provides](#what-this-package-provides)
 - [Support](#support)
@@ -282,6 +283,26 @@ for try await snapshot in session.streamResponse(to: prompt) {
 `session.transcript.claudeServerToolActivities` lists every round-trip in the conversation, and also pairs a result that only arrived in a later response (when the model called one of your tools alongside the search).
 
 Everything the API needs back on later turns (thinking signatures, search results, citations, a search that was still running when the model called one of your tools) is kept on the transcript entries under a reserved `claude.content` metadata key and replayed for you, including across a persisted `Transcript`. Treat that key's value as opaque.
+
+## Compaction
+
+Every request of a session sends the whole conversation, so a long conversation costs more on each turn and can outgrow the context window. With `compaction:`, once a request's prompt reaches the trigger, Claude summarizes the conversation so far and answers from the summary:
+
+```swift
+let model = ClaudeLanguageModel(
+  name: .opus5_5,
+  auth: auth,
+  compaction: ClaudeCompaction(
+    triggerInputTokens: 100_000,
+    instructions: """
+      Summarize the conversation so far. Keep every ID the user's tools need. \
+      Do not call any tools while writing this summary; respond with text only.
+      """
+  )
+)
+```
+
+The summary is kept on the transcript with the other blocks the API needs back, and replayed on later requests, which the API reads from the summary on. The transcript keeps every entry, and the summary never appears in a response's text. Writing it is one more sampling step; the usage the session reports includes it. The trigger is at least 50,000 input tokens (150,000 when `nil`). A transcript that holds a summary opts in to compaction on every request, even on a model without `compaction:`, because the API rejects the summary otherwise.
 
 ## Error handling
 
