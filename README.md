@@ -16,6 +16,7 @@ Use Claude as a server-side language model through Apple's [Foundation Models](h
 - [Authentication](#authentication)
 - [Streaming](#streaming)
 - [Structured output](#structured-output)
+- [Tool output only your app reads](#tool-output-only-your-app-reads)
 - [Server-side tools](#server-side-tools)
 - [Error handling](#error-handling)
 - [What this package provides](#what-this-package-provides)
@@ -235,6 +236,18 @@ print(response.content.destination)
 ```
 
 Structured output requires a model whose capabilities include it (all compiled-in constants do).
+
+## Tool output only your app reads
+
+A tool's structured output reaches the model, and stays in the transcript where your app can read it back, for example to draw a card. Fields only the app needs, such as image URLs, still cost input tokens on every later request. Mark them with `claudeOmitting(_:)`, and Claude gets the output without them, at any depth, while the transcript keeps them:
+
+```swift
+func call(arguments: Arguments) async throws -> GeneratedContent {
+  try await search(arguments).generatedContent.claudeOmitting(["imageURL", "thumbnailURL"])
+}
+```
+
+The marker is a top-level `"_omit"` property, so the output must be an object. Code that decodes the output from the transcript sees it as one more property. Output without the marker is sent exactly as before, so conversations saved earlier keep their prompt cache. Keep every field the model needs, such as an identifier it passes to another tool.
 
 ## Server-side tools
 

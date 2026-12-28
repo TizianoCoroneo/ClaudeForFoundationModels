@@ -60,7 +60,8 @@ enum RequestBuilder {
       case .toolOutput(let out):
         closeTurn()
         // Block content, not flattened text — tool results may carry images.
-        let blocks = try contentBlocks(from: out.segments)
+        // Fields the tool marked for the app alone stay out of the result.
+        let blocks = try contentBlocks(from: out.segments.map(modelView))
         pieces.append(
           .toolResult(
             id: out.id,
@@ -541,6 +542,16 @@ enum RequestBuilder {
       @unknown default: []
       }
     }
+  }
+
+  /// A tool output's segment as the model should see it. See
+  /// ``ToolOutputOmission``.
+  private static func modelView(_ segment: Transcript.Segment) -> Transcript.Segment {
+    guard case .structure(var structured) = segment,
+      let view = ToolOutputOmission.modelView(of: structured.content)
+    else { return segment }
+    structured.content = view
+    return .structure(structured)
   }
 
   private static func toolInput(_ arguments: GeneratedContent) -> JSONValue {
